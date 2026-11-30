@@ -14,6 +14,12 @@
       <%= comment.username %>
 
     </a>
+    <% if (comment.firstName) { %>
+      <span class="comment-fullname"><%= comment.firstName %> <%= comment.lastName %></span>
+    <% } %>
+    <% if (comment.createdAt) { %>
+      <time class="comment-date" datetime="<%= new Date(comment.createdAt).toISOString() %>"><%= new Date(comment.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) %></time>
+    <% } %>
 
   </div>
 

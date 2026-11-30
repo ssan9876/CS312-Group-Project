@@ -6,16 +6,19 @@
   <title><%= title %> | Recipe Sharing Platform</title>
   <link rel="stylesheet" href="/css/style.css">
   <script src="/js/search.js" defer></script>
+  <script src="/js/layout.js" defer></script>
 </head>
 <body>
-  <%# TODO(Dwayne, Phase 1): navigation buttons. %>
   <%# Search bar: searches titles, cuisines, tags, and ingredients. public/js/search.js adds the dropdown. %>
   <header class="site-header">
     <a class="site-title" href="/">Recipe Sharing Platform</a>
-    <nav class="site-nav">
+    <%# On phones, public/js/layout.js hides the links behind this Menu button. Without JavaScript the links stay visible. %>
+    <button type="button" class="nav-toggle" aria-controls="site-nav" aria-expanded="false" hidden>Menu</button>
+    <nav class="site-nav" id="site-nav">
       <a href="/categories">Categories</a>
       <a href="/">Home</a>
       <% if (currentUser) { %>
+        <a href="/recipes/new">Submit a recipe</a>
         <a href="/profile/<%= encodeURIComponent(currentUser.username) %>">Profile</a>
         <%# Logging out is a POST so a link or image on another site cannot log people out. %>
         <form class="logout-form" action="/logout" method="post">
@@ -35,3 +38,4 @@
     </form>
   </header>
   <main class="site-main">
+    <% if (flash) { %><p class="flash-message" role="status"><%= flash %></p><% } %>

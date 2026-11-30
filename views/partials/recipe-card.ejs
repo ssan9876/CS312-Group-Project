@@ -1,4 +1,5 @@
-<%# Recipe card for every recipe grid. TODO(unassigned): Save button. %>
+<%# Recipe card for every recipe grid. Save adds the recipe to your Favorites;
+    the recipe page lets you pick another collection. %>
 <article class="recipe-card">
   <a class="recipe-photo" href="/recipes/<%= recipe.id %>" tabindex="-1" aria-hidden="true">
     <!--The recipe photo section-->
@@ -21,7 +22,8 @@
   <div class="recipe-card-footer">
     <%- include('star-rating', { average: recipe.averageRating, count: recipe.reviewCount }) %>
     <form action="/recipes/<%= recipe.id %>/save" method="post">
-      <button type="submit">Save</button>
+      <input type="hidden" name="returnTo" value="<%= currentPath %>">
+      <button type="submit" aria-label="Save <%= recipe.title %> to Favorites">Save</button>
     </form>
   </div>
 

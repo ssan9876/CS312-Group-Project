@@ -1,0 +1,23 @@
+# Render blueprint: in the Render dashboard choose New > Blueprint and pick this
+# repository. It creates the web service and a PostgreSQL database and connects them.
+services:
+  - type: web
+    name: recipe-sharing-platform
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    # db:setup creates the tables on the first start and skips them after that.
+    startCommand: npm run db:setup && npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: recipe-db
+          property: connectionString
+
+databases:
+  - name: recipe-db
+    plan: free

@@ -7,8 +7,7 @@
 //   const { rows } = await pool.query('SELECT * FROM recipes WHERE id = $1', [id]);
 //   return rows[0];
 const pool = require('./pool');
-const sample = require('./sample-data');
-const { suggestFromRecipes, cookTimeRange, searchWords } = require('../lib/search-filters');
+const { cookTimeRange, searchWords } = require('../lib/search-filters');
 
 // Columns for a recipe card or recipe page, renamed to the camelCase fields the
 // pages use. Needs `recipes r`, `users u`, and the `rs` ratings join below.
@@ -101,9 +100,21 @@ async function searchRecipes(filters = {}, sort = 'newest') {
 
 // Returns up to 8 { text, type } objects, where type is 'Recipe' or 'Ingredient'.
 // public/js/search.js shows them in the header search dropdown.
-// Phase 1 searches the sample data; switch to SQL with the other queries.
+// Matches recipe titles and ingredients containing the typed text.
 async function getSuggestions(term) {
-  return suggestFromRecipes(sample.recipes, term);
+  const trimmed = term ? term.trim() : '';
+  if (!trimmed) return [];
+
+  const { rows } = await pool.query(
+    `SELECT r.title AS text, 'Recipe'::text AS type
+     FROM recipes r
+     WHERE r.title ILIKE $1
+        OR EXISTS (SELECT 1 FROM unnest(r.ingredients) AS ing WHERE ing ILIKE $1)
+     ORDER BY r.title ASC
+     LIMIT 8`,
+    [`%${trimmed}%`],
+  );
+  return rows;
 }
 
 async function getFeaturedRecipes() {
@@ -137,7 +148,9 @@ async function getRecipeComments(recipeId) {
        c.parent_comment_id AS "parentCommentId",
        c.body,
        c.created_at AS "createdAt",
-       u.username
+       u.username,
+       u.first_name AS "firstName",
+       u.last_name AS "lastName"
      FROM comments c
      JOIN users u ON u.id = c.user_id
      WHERE c.recipe_id = $1
@@ -247,6 +260,7 @@ async function getUserRecipes(username) {
 async function getUserComments(username) {
   const { rows } = await pool.query(
     `SELECT c.id, c.recipe_id AS "recipeId", r.title AS "recipeTitle", u.username,
+            u.first_name AS "firstName", u.last_name AS "lastName",
             c.parent_comment_id AS "parentCommentId", c.body, c.created_at AS "createdAt"
      FROM comments c
      JOIN users u ON u.id = c.user_id
@@ -292,6 +306,69 @@ async function getUserCollections(username) {
   return [...collections.values()];
 }
 
+// ---- Recipe submission (used by routes/recipes.js) ----
+
+// `recipe` is already checked by validateRecipe() in lib/recipe-form.js.
+// Returns the new recipe's { id }.
+async function createRecipe({
+  userId, title, ingredients, instructions, cuisine, mealType,
+  dietaryTags, cookTimeMinutes, difficulty, photoUrl,
+}) {
+  const { rows } = await pool.query(
+    `INSERT INTO recipes (user_id, title, ingredients, instructions, cuisine, meal_type,
+                          dietary_tags, cook_time_minutes, difficulty, photo_url)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     RETURNING id`,
+    [userId, title, ingredients, instructions, cuisine, mealType,
+      dietaryTags, cookTimeMinutes, difficulty, photoUrl],
+  );
+  return rows[0];
+}
+
+// ---- Saved recipes and collections ----
+
+// Saving the same recipe to the same collection twice does nothing.
+async function saveRecipe({ userId, recipeId, collectionName }) {
+  await pool.query(
+    `INSERT INTO saved_recipes (user_id, recipe_id, collection_name)
+     VALUES ($1, $2, $3)
+     ON CONFLICT DO NOTHING`,
+    [userId, recipeId, collectionName],
+  );
+}
+
+async function unsaveRecipe({ userId, recipeId, collectionName }) {
+  await pool.query(
+    `DELETE FROM saved_recipes
+     WHERE user_id = $1 AND recipe_id = $2 AND collection_name = $3`,
+    [userId, recipeId, collectionName],
+  );
+}
+
+// Names of the collections this user has saved this recipe to, A-Z.
+async function getRecipeSavedCollections(recipeId, userId) {
+  const { rows } = await pool.query(
+    `SELECT collection_name AS name
+     FROM saved_recipes
+     WHERE recipe_id = $1 AND user_id = $2
+     ORDER BY collection_name`,
+    [recipeId, userId],
+  );
+  return rows.map((row) => row.name);
+}
+
+// Every collection name the user has used, A-Z, for the "Save to" suggestions.
+async function getUserCollectionNames(userId) {
+  const { rows } = await pool.query(
+    `SELECT DISTINCT collection_name AS name
+     FROM saved_recipes
+     WHERE user_id = $1
+     ORDER BY collection_name`,
+    [userId],
+  );
+  return rows.map((row) => row.name);
+}
+
 module.exports = {
   searchRecipes,
   getSuggestions,
@@ -308,4 +385,9 @@ module.exports = {
   getUserComments,
   getUserRatingsReceived,
   getUserCollections,
+  createRecipe,
+  saveRecipe,
+  unsaveRecipe,
+  getRecipeSavedCollections,
+  getUserCollectionNames,
 };

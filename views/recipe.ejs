@@ -2,12 +2,14 @@
 <article class="recipe-detail">
   <!--The recipe information-->
   <h1><%= recipe.title %></h1>
+  <% if (recipe.photoUrl) { %>
+    <img class="recipe-detail-photo" src="<%= recipe.photoUrl %>" alt="Photo of <%= recipe.title %>">
+  <% } %>
   <p>By <a href="/profile/<%= encodeURIComponent(recipe.username) %>"><%= recipe.username %></a></p>
   <p><%= recipe.cuisine %> | <%= recipe.mealType %> | <%= recipe.cookTimeMinutes %> min | <%= recipe.difficulty %></p>
   <p>Tags: <%= recipe.dietaryTags.join(', ') || 'none' %></p>
 
   <!--The recipe rating section-->
-  <%# TODO(Dwayne, Phase 2): replace this with the 5-star rating feature. %>
   <!--The display of the rating-->
   <%- include('partials/star-rating', {
     average: recipe.averageRating,
@@ -16,7 +18,7 @@
 
   <!--only allows the logged in user to rate-->
   <% if (typeof currentUser !== 'undefined' && currentUser) { %>
-    <% if (Number(currentUser.id) !== Number(recipe.userId)) { %>
+    <% if (Number(currentUser.id) !== Number(recipe.userID)) { %>
       <form
         class="rating-form"
         action="/recipes/<%= recipe.id %>/ratings"
@@ -49,6 +51,39 @@
     <p><a href="/login">Log in</a> to rate this recipe.</p>
   <% } %>
 
+  <!--Save this recipe to one of your collections-->
+  <section class="save-section" aria-labelledby="save-title">
+    <h2 id="save-title">Save this recipe</h2>
+    <% if (currentUser) { %>
+      <% if (savedCollections.length) { %>
+        <p>Saved in:</p>
+        <ul class="saved-in-list">
+          <% savedCollections.forEach((name) => { %>
+            <li>
+              <a href="/profile/<%= encodeURIComponent(currentUser.username) %>#profile-collections-title"><%= name %></a>
+              <form class="inline-form" action="/recipes/<%= recipe.id %>/unsave" method="post">
+                <input type="hidden" name="collection" value="<%= name %>">
+                <input type="hidden" name="returnTo" value="<%= currentPath %>">
+                <button type="submit" class="link-button" aria-label="Remove from <%= name %>">Remove</button>
+              </form>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+      <form class="save-form" action="/recipes/<%= recipe.id %>/save" method="post">
+        <input type="hidden" name="returnTo" value="<%= currentPath %>">
+        <label for="save-collection">Collection</label>
+        <input id="save-collection" name="collection" list="collection-names" maxlength="50" placeholder="Favorites">
+        <datalist id="collection-names">
+          <% collectionNames.forEach((name) => { %><option value="<%= name %>"><% }) %>
+        </datalist>
+        <button type="submit">Save</button>
+      </form>
+    <% } else { %>
+      <p><a href="/login">Log in</a> to save this recipe to a collection.</p>
+    <% } %>
+  </section>
+
   <!--The Recipe ingredients section-->
   <h2>Ingredients</h2>
   <ul>
@@ -58,7 +93,6 @@
   <h2>Instructions</h2>
   <p class="instructions"><%= recipe.instructions %></p>
   <!--The recipe comment section-->
-  <%# TODO(Dwayne, Phase 2): add the comment form and threaded replies. %>
   <section id="comments" class="comments-section">
     <h2 class="comments-title">
       Comments (<%= comments.length %>)

@@ -1,16 +1,66 @@
 const router = require('express').Router();
 const queries = require('../db/queries');
 const options = require('../config/options');
-const notBuilt = require('./not-built');
-const { requireLogin} = require('../lib/auth');
+const { requireLogin, safeReturnTo } = require('../lib/auth');
+const {
+  MAX_PHOTO_MB,
+  photoUpload,
+  photoLooksValid,
+  discardPhoto,
+  validateRecipe,
+  parseCollectionName,
+  field,
+} = require('../lib/recipe-form');
 
-// TODO(unassigned): recipe submission form. This must stay above /:id.
-router.get('/new', (req, res) => {
-  res.render('recipe-form', { title: 'Submit a recipe', options });
+// Shows the submission form, refilled with `values` and any `errors` after a failed submit.
+function renderRecipeForm(res, { values = {}, errors = [] } = {}) {
+  res.status(errors.length ? 400 : 200).render('recipe-form', {
+    title: 'Submit a recipe',
+    options,
+    values,
+    errors,
+    maxPhotoMb: MAX_PHOTO_MB,
+  });
+}
+
+// Recipe submission form. Both routes must stay above /:id.
+router.get('/new', requireLogin, (req, res) => {
+  renderRecipeForm(res);
 });
-router.post('/', notBuilt('The recipe submission form does not have an owner yet.'));
 
-// TODO(unassigned): recipe page layout in views/recipe.ejs.
+router.post('/', requireLogin, photoUpload, async (req, res, next) => {
+  const photo = req.file;
+  try {
+    const { values, errors } = validateRecipe(req.body);
+    if (req.uploadError) errors.push(req.uploadError);
+    else if (photo && !(await photoLooksValid(photo))) {
+      errors.push('The photo must be a real JPEG, PNG, GIF, or WebP image.');
+    }
+
+    if (errors.length) {
+      await discardPhoto(photo);
+      return renderRecipeForm(res, { values, errors });
+    }
+
+    const recipe = await queries.createRecipe({
+      userId: req.session.user.id,
+      title: values.title,
+      ingredients: values.ingredients,
+      instructions: values.instructions,
+      cuisine: values.cuisine,
+      mealType: values.mealType,
+      dietaryTags: values.dietaryTags,
+      cookTimeMinutes: values.cookTimeMinutes,
+      difficulty: values.difficulty,
+      photoUrl: photo ? `/uploads/${photo.filename}` : null,
+    });
+    res.redirect(`/recipes/${recipe.id}`);
+  } catch (error) {
+    await discardPhoto(photo);
+    next(error);
+  }
+});
+
 router.get('/:id', async (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
 
@@ -18,14 +68,22 @@ router.get('/:id', async (req, res, next) => {
   const recipe = await queries.getRecipeById(id);
   if (!recipe) return next();
 
-  const comments = await queries.getRecipeComments(id);
-  const userRating = req.session.user
-  ? await queries.getUserRecipeRating(id, req.session.user.id)
-  : null;
-  res.render('recipe', { title: recipe.title, recipe, comments, userRating });
+  const user = req.session.user;
+  const [comments, userRating, savedCollections, collectionNames] = await Promise.all([
+    queries.getRecipeComments(id),
+    user ? queries.getUserRecipeRating(id, user.id) : null,
+    user ? queries.getRecipeSavedCollections(id, user.id) : [],
+    user ? queries.getUserCollectionNames(user.id) : [],
+  ]);
+  res.render('recipe', {
+    title: recipe.title,
+    recipe,
+    comments,
+    userRating,
+    savedCollections,
+    collectionNames,
+  });
 });
-
-// TODO(Dwayne, Phase 2): ratings, comments, and replies.
 
 //The ratings section
 router.post('/:id/ratings', requireLogin, async (req, res, next) => {
@@ -120,7 +178,35 @@ router.post('/:id/comments', requireLogin, async (req, res, next) => {
   }
 });
 
-// TODO(unassigned): saved recipes and collections.
-router.post('/:id/save', notBuilt('Saving recipes does not have an owner yet.'));
+// Saved recipes. A recipe can be in several of the user's collections
+// ("Favorites", "Breakfast ideas", ...). The forms send `collection` (blank
+// means Favorites) and `returnTo`, the page to go back to afterwards.
+async function changeSaved(req, res, next, change) {
+  try {
+    if (!/^\d+$/.test(req.params.id)) return next();
+    const recipeId = Number(req.params.id);
+    const back = safeReturnTo(field(req.body, 'returnTo') || `/recipes/${recipeId}`);
+
+    const recipe = await queries.getRecipeById(recipeId);
+    if (!recipe) return next();
+
+    const { name, error } = parseCollectionName(req.body);
+    if (error) {
+      req.session.flash = error;
+      return res.redirect(back);
+    }
+
+    await change({ userId: req.session.user.id, recipeId, collectionName: name });
+    req.session.flash = change === queries.saveRecipe
+      ? `Saved "${recipe.title}" to ${name}.`
+      : `Removed "${recipe.title}" from ${name}.`;
+    res.redirect(back);
+  } catch (error) {
+    next(error);
+  }
+}
+
+router.post('/:id/save', requireLogin, (req, res, next) => changeSaved(req, res, next, queries.saveRecipe));
+router.post('/:id/unsave', requireLogin, (req, res, next) => changeSaved(req, res, next, queries.unsaveRecipe));
 
 module.exports = router;

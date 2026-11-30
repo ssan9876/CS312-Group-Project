@@ -46,6 +46,11 @@ app.use(session({
 app.use((req, res, next) => {
   res.locals.currentUser = req.session.user || null;
   res.locals.searchTerm = req.query.q || '';
+  // The current page, so forms like Save can send people back to it.
+  res.locals.currentPath = req.originalUrl;
+  // A one-time message ("Saved to Favorites") set by the last form, shown once.
+  res.locals.flash = req.session.flash || null;
+  if (req.session.flash) delete req.session.flash;
   next();
 });
 
