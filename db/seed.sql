@@ -1,5 +1,4 @@
--- Sample data for testing, matching db/sample-data.js. Run after schema.sql.
--- These accounts cannot log in because their password hashes are not real.
+-- Sample data. Run after schema.sql. These accounts cannot log in (fake hashes).
 
 INSERT INTO users (username, email, password_hash, first_name, last_name, bio) VALUES
   ('sample_cook', 'sample_cook@example.com', 'not-a-real-hash', 'Sam', 'Cook', 'Sample profile for testing.'),

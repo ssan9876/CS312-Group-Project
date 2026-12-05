@@ -1,17 +1,10 @@
-// Every database call for the site lives here, so routes and pages never contain SQL.
-//
-// TODO(Nick): replace each function's sample data with SQL. Keep the returned
-// field names the same (or update the pages too) so nothing else has to change.
-//
-// Always pass user input as parameters ($1, $2), never by building SQL strings:
-//   const { rows } = await pool.query('SELECT * FROM recipes WHERE id = $1', [id]);
-//   return rows[0];
+// All database access. Pass user input as parameters ($1, $2), never by
+// building SQL strings.
 const pool = require('./pool');
 const { cookTimeRange, searchWords } = require('../lib/search-filters');
 
-// Columns for a recipe card or recipe page, renamed to the camelCase fields the
-// pages use. Needs `recipes r`, `users u`, and the `rs` ratings join below.
-// AVG and COUNT come back from pg as strings, so they are cast to numbers.
+// Recipe columns in the camelCase the views use. Needs RECIPE_FROM.
+// AVG and COUNT are cast because pg returns them as strings.
 const RECIPE_COLUMNS = `
   r.id,
   r.user_id AS "userID",
@@ -38,9 +31,8 @@ const RECIPE_FROM = `
     GROUP BY recipe_id
   ) rs ON rs.recipe_id = r.id`;
 
-// The ORDER BY for each value in SORT_OPTIONS (config/options.js). Only these
-// fixed strings ever reach the SQL, never the raw ?sort= value. r.id breaks ties
-// so the order is the same on every page load.
+// ORDER BY for each SORT_OPTIONS value; the raw ?sort= never reaches SQL.
+// r.id breaks ties so the order is stable.
 const SORT_SQL = {
   newest: 'r.created_at DESC, r.id DESC',
   rating: '"averageRating" DESC, "reviewCount" DESC, r.id DESC',
@@ -48,31 +40,30 @@ const SORT_SQL = {
   title: 'r.title ASC, r.id ASC',
 };
 
-// Every text field a search word can match: the same fields recipeMatches() used.
+// The text a search word can match.
 const SEARCH_TEXT = `concat_ws(' ', r.title, r.cuisine, r.meal_type,
   array_to_string(r.dietary_tags, ' '), array_to_string(r.ingredients, ' '))`;
 
-// Escapes regex characters so a search for "1/2 cup (milk)" matches literally.
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// `filters` comes from parseSearchFilters() in lib/search-filters.js. Its keys
-// match the form fields in views/partials/filters.ejs: q, cuisine, dietary,
-// mealType, cookTime, difficulty, minRating. Every value is already checked
-// against config/options.js; empty string or null means "any".
-// `sort` comes from parseSort(); anything unknown sorts by newest.
+function escapeLike(text) {
+  return text.replace(/[\\%_]/g, '\\$&');
+}
+
+// `filters` and `sort` come from parseSearchFilters() and parseSort(), so every
+// value is already validated. Empty or null means "any".
 async function searchRecipes(filters = {}, sort = 'newest') {
   const conditions = [];
   const params = [];
-  // Adds a value to params and returns its placeholder, like $3.
+  // Adds a value and returns its placeholder, like $3.
   const param = (value) => {
     params.push(value);
     return `$${params.length}`;
   };
 
-  // Every search word has to start a word somewhere in the recipe, so "egg"
-  // matches "2 eggs" but not "veggie". (^|[^[:alnum:]]) marks a word start.
+  // Each word must start a word in the recipe: "egg" matches "eggs", not "veggie".
   searchWords(filters.q || '').forEach((word) => {
     conditions.push(`${SEARCH_TEXT} ~* ${param(`(^|[^[:alnum:]])${escapeRegex(word)}`)}`);
   });
@@ -82,7 +73,7 @@ async function searchRecipes(filters = {}, sort = 'newest') {
   if (filters.mealType) conditions.push(`r.meal_type = ${param(filters.mealType)}`);
   if (filters.difficulty) conditions.push(`r.difficulty = ${param(filters.difficulty)}`);
 
-  // min is inclusive and max is exclusive (see COOK_TIME_RANGES).
+  // min inclusive, max exclusive.
   const range = cookTimeRange(filters.cookTime);
   if (range) {
     conditions.push(`r.cook_time_minutes >= ${param(range.min)}`);
@@ -98,21 +89,20 @@ async function searchRecipes(filters = {}, sort = 'newest') {
   return rows;
 }
 
-// Returns up to 8 { text, type } objects, where type is 'Recipe' or 'Ingredient'.
-// public/js/search.js shows them in the header search dropdown.
-// Matches recipe titles and ingredients containing the typed text.
+// Up to 8 { text, type: 'Recipe' } for the header search dropdown: titles of
+// recipes whose title or ingredients contain the typed text.
 async function getSuggestions(term) {
   const trimmed = term ? term.trim() : '';
   if (!trimmed) return [];
 
   const { rows } = await pool.query(
-    `SELECT r.title AS text, 'Recipe'::text AS type
+    `SELECT DISTINCT r.title AS text, 'Recipe'::text AS type
      FROM recipes r
      WHERE r.title ILIKE $1
         OR EXISTS (SELECT 1 FROM unnest(r.ingredients) AS ing WHERE ing ILIKE $1)
-     ORDER BY r.title ASC
+     ORDER BY text
      LIMIT 8`,
-    [`%${trimmed}%`],
+    [`%${escapeLike(trimmed)}%`],
   );
   return rows;
 }
@@ -127,7 +117,6 @@ async function getFeaturedRecipes() {
   return rows;
 }
 
-// Gets the recipe from the sql
 async function getRecipeById(id) {
   const { rows } = await pool.query(
     `SELECT ${RECIPE_COLUMNS}
@@ -139,7 +128,7 @@ async function getRecipeById(id) {
   return rows[0];
 }
 
-// This shows all the comments on the recipe card from oldest to first
+// Comments and replies on a recipe, oldest first.
 async function getRecipeComments(recipeId) {
   const { rows } = await pool.query(
     `SELECT
@@ -161,7 +150,7 @@ async function getRecipeComments(recipeId) {
   return rows;
 }
 
-//Checking if the user rated the recipe and update the rating if rating agin
+// Adds the user's rating, or replaces their earlier one.
 async function submitRating({ recipeId, userId, stars }) {
   const { rows } = await pool.query(
     `INSERT INTO ratings (recipe_id, user_id, stars)
@@ -177,7 +166,7 @@ async function submitRating({ recipeId, userId, stars }) {
   return rows[0];
 }
 
-//get the ratings from the database for the recipe
+// The user's stars for this recipe, or null.
 async function getUserRecipeRating(recipeId, userId) {
   const { rows } = await pool.query(
     `SELECT stars
@@ -189,13 +178,8 @@ async function getUserRecipeRating(recipeId, userId) {
   return rows[0]?.stars ?? null;
 }
 
-// This saves the comments to the SQl
-async function createRecipeComment({
-  recipeId,
-  userId,
-  parentCommentId,
-  body
-}) {
+// Returns { id }, or undefined when the parent comment is not on this recipe.
+async function createRecipeComment({ recipeId, userId, parentCommentId, body }) {
   const { rows } = await pool.query(
     `INSERT INTO comments (recipe_id, user_id, parent_comment_id, body)
      SELECT $1, $2, $3, $4
@@ -215,8 +199,7 @@ async function createRecipeComment({
 
 // ---- Accounts (used by routes/auth.js) ----
 
-// Returns the new user's { id, username }. A duplicate username or email throws
-// a pg error with code '23505'; routes/auth.js turns that into a form message.
+// Returns { id, username }. A duplicate username or email throws pg error 23505.
 async function createUser({ username, email, passwordHash, firstName, lastName }) {
   const { rows } = await pool.query(
     `INSERT INTO users (username, email, password_hash, first_name, last_name)
@@ -227,7 +210,7 @@ async function createUser({ username, email, passwordHash, firstName, lastName }
   return rows[0];
 }
 
-// Only login uses this, because it is the one place that needs the hash.
+// The only query that returns the password hash.
 async function getUserForLogin(username) {
   const { rows } = await pool.query(
     'SELECT id, username, password_hash AS "passwordHash" FROM users WHERE username = $1',
@@ -256,7 +239,7 @@ async function getUserRecipes(username) {
   return rows;
 }
 
-// Comments and replies the user wrote, newest first, with the recipe they are on.
+// The user's comments and replies, newest first.
 async function getUserComments(username) {
   const { rows } = await pool.query(
     `SELECT c.id, c.recipe_id AS "recipeId", r.title AS "recipeTitle", u.username,
@@ -272,7 +255,7 @@ async function getUserComments(username) {
   return rows;
 }
 
-// Every rating on every recipe the user posted: { average, count }.
+// { average, count } over all ratings on the user's recipes.
 async function getUserRatingsReceived(username) {
   const { rows } = await pool.query(
     `SELECT COALESCE(AVG(rat.stars), 0)::float8 AS average, COUNT(rat.stars)::int AS count
@@ -285,8 +268,7 @@ async function getUserRatingsReceived(username) {
   return rows[0];
 }
 
-// The user's saved recipes grouped by collection name:
-// [{ name: 'Favorites', recipes: [recipe, ...] }, ...], collections in A-Z order.
+// Saved recipes grouped as [{ name, recipes }], collections A-Z.
 async function getUserCollections(username) {
   const { rows } = await pool.query(
     `SELECT s.collection_name AS "collectionName", ${RECIPE_COLUMNS}
@@ -308,8 +290,7 @@ async function getUserCollections(username) {
 
 // ---- Recipe submission (used by routes/recipes.js) ----
 
-// `recipe` is already checked by validateRecipe() in lib/recipe-form.js.
-// Returns the new recipe's { id }.
+// Values come from validateRecipe(). Returns { id }.
 async function createRecipe({
   userId, title, ingredients, instructions, cuisine, mealType,
   dietaryTags, cookTimeMinutes, difficulty, photoUrl,
@@ -327,7 +308,7 @@ async function createRecipe({
 
 // ---- Saved recipes and collections ----
 
-// Saving the same recipe to the same collection twice does nothing.
+// Saving twice to the same collection is a no-op.
 async function saveRecipe({ userId, recipeId, collectionName }) {
   await pool.query(
     `INSERT INTO saved_recipes (user_id, recipe_id, collection_name)
@@ -345,7 +326,7 @@ async function unsaveRecipe({ userId, recipeId, collectionName }) {
   );
 }
 
-// Names of the collections this user has saved this recipe to, A-Z.
+// Collections this user saved this recipe to, A-Z.
 async function getRecipeSavedCollections(recipeId, userId) {
   const { rows } = await pool.query(
     `SELECT collection_name AS name
@@ -357,7 +338,7 @@ async function getRecipeSavedCollections(recipeId, userId) {
   return rows.map((row) => row.name);
 }
 
-// Every collection name the user has used, A-Z, for the "Save to" suggestions.
+// All of the user's collection names, A-Z.
 async function getUserCollectionNames(userId) {
   const { rows } = await pool.query(
     `SELECT DISTINCT collection_name AS name

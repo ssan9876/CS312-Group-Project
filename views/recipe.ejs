@@ -1,6 +1,6 @@
 <%- include('partials/header') %>
+<% const loginHref = '/login?returnTo=' + encodeURIComponent(currentPath); %>
 <article class="recipe-detail">
-  <!--The recipe information-->
   <h1><%= recipe.title %></h1>
   <% if (recipe.photoUrl) { %>
     <img class="recipe-detail-photo" src="<%= recipe.photoUrl %>" alt="Photo of <%= recipe.title %>">
@@ -9,49 +9,29 @@
   <p><%= recipe.cuisine %> | <%= recipe.mealType %> | <%= recipe.cookTimeMinutes %> min | <%= recipe.difficulty %></p>
   <p>Tags: <%= recipe.dietaryTags.join(', ') || 'none' %></p>
 
-  <!--The recipe rating section-->
-  <!--The display of the rating-->
-  <%- include('partials/star-rating', {
-    average: recipe.averageRating,
-    count: recipe.reviewCount
-  }) %>
-
-  <!--only allows the logged in user to rate-->
-  <% if (typeof currentUser !== 'undefined' && currentUser) { %>
-    <% if (Number(currentUser.id) !== Number(recipe.userID)) { %>
-      <form
-        class="rating-form"
-        action="/recipes/<%= recipe.id %>/ratings"
-        method="POST"
-      >
-      <!--The display the user sees for the rating-->
-        <h3><%= userRating ? 'Update your rating' : 'Rate this recipe' %></h3>
-        <!--The star ratings-->
-        <% [1, 2, 3, 4, 5].forEach((stars) => { %>
-          <label>
-            <input
-              type="radio"
-              name="stars"
-              value="<%= stars %>"
-              <%= Number(userRating) === stars ? 'checked' : '' %>
-              required
-            >
-            <%= stars %> Star<%= stars === 1 ? '' : 's' %>
-          </label>
-        <% }) %>
-        <!--The button submit for ratings-->
-        <button type="submit">Submit Rating</button>
-      </form>
-      <!--IF the user is the recipe owner, can't rate own recipe-->
-    <% } else { %>
+  <section id="recipe-rating" class="recipe-rating" aria-labelledby="rating-title">
+    <h2 id="rating-title">Rating</h2>
+    <%- include('partials/star-rating', { average: recipe.averageRating, count: recipe.reviewCount }) %>
+    <% if (!currentUser) { %>
+      <p><a href="<%= loginHref %>">Log in</a> to rate this recipe.</p>
+    <% } else if (currentUser.id === recipe.userID) { %>
       <p>You cannot rate your own recipe.</p>
+    <% } else { %>
+      <form class="rating-form" action="/recipes/<%= recipe.id %>/ratings" method="post">
+        <fieldset>
+          <legend><%= userRating ? 'Update your rating' : 'Rate this recipe' %></legend>
+          <% [1, 2, 3, 4, 5].forEach((stars) => { %>
+            <label class="rating-option">
+              <input type="radio" name="stars" value="<%= stars %>" <%= userRating === stars ? 'checked' : '' %> required>
+              <%= stars %> star<%= stars === 1 ? '' : 's' %>
+            </label>
+          <% }) %>
+        </fieldset>
+        <button type="submit" class="rating-submit-button">Submit rating</button>
+      </form>
     <% } %>
-    <!--If the user isn't logged in-->
-  <% } else { %>
-    <p><a href="/login">Log in</a> to rate this recipe.</p>
-  <% } %>
+  </section>
 
-  <!--Save this recipe to one of your collections-->
   <section class="save-section" aria-labelledby="save-title">
     <h2 id="save-title">Save this recipe</h2>
     <% if (currentUser) { %>
@@ -80,72 +60,39 @@
         <button type="submit">Save</button>
       </form>
     <% } else { %>
-      <p><a href="/login">Log in</a> to save this recipe to a collection.</p>
+      <p><a href="<%= loginHref %>">Log in</a> to save this recipe to a collection.</p>
     <% } %>
   </section>
 
-  <!--The Recipe ingredients section-->
   <h2>Ingredients</h2>
   <ul>
     <% recipe.ingredients.forEach((ingredient) => { %><li><%= ingredient %></li><% }) %>
   </ul>
-  <!--The Recipe Instructions-->
   <h2>Instructions</h2>
   <p class="instructions"><%= recipe.instructions %></p>
-  <!--The recipe comment section-->
-  <section id="comments" class="comments-section">
-    <h2 class="comments-title">
-      Comments (<%= comments.length %>)
-    </h2>
-    <!--Check whether the user is logged in with an account-->
-  <% if (typeof currentUser !== 'undefined' && currentUser) { %>
-  <!--The form for creating a new comment-->
-  <form class="comment-form" action="/recipes/<%= recipe.id %>/comments" method="post">
-    <label for="comment-body">
-      Leave a comment
-    </label>
-    <textarea
-    id="comment-body"
-    name="body"
-    placeholder="Share your thoughts about this recipe..."
-    rows="4"
-    maxlength="1000"
-    required
-    ></textarea>
-    <button class="comment-submit-button" type="submit">
-      Post Comment
-    </button>
-  </form>
-  <% } else { %>
-    <!--The messeage for users who are not logged in-->
-  <p class="comment-login-message">
-    Please <a href="/login">Log in</a>
-    to leave a comment or reply.
-  </p>
-  <% } %>
-  <!--Display the existing comments made-->
-  <div class="comment-list">
-  <% if (comments.length > 0) { %>
-  <!--This display the top level comments-->
-  <% comments.filter((comment) =>
-    comment.parentCommentId == null
-  ).forEach((comment) => { %>
-    <%- include('partials/comment', {
-      comment: comment,
-      comments: comments,
-      recipe: recipe,
-      currentUser:
-      typeof currentUser !== 'undefined'
-      ? currentUser
-      : null
-    }) %>
-    <% }) %>
+
+  <section id="comments" class="comments-section" aria-labelledby="comments-title">
+    <h2 id="comments-title" class="comments-title">Comments (<%= comments.length %>)</h2>
+    <% if (currentUser) { %>
+      <form class="comment-form" action="/recipes/<%= recipe.id %>/comments" method="post">
+        <label for="comment-body">Leave a comment</label>
+        <textarea id="comment-body" name="body" rows="4" maxlength="1000" required
+          placeholder="Share your thoughts about this recipe..."></textarea>
+        <button class="comment-submit-button" type="submit">Post comment</button>
+      </form>
     <% } else { %>
-    <p class="comments-empty-message">
-      No comments yet. Be the first to comment!
-    </p>
+      <p class="comment-login-message"><a href="<%= loginHref %>">Log in</a> to leave a comment or reply.</p>
     <% } %>
-  </div>
+    <div class="comment-list">
+      <% const topLevel = comments.filter((comment) => comment.parentCommentId === null); %>
+      <% if (topLevel.length) { %>
+        <% topLevel.forEach((comment) => { %>
+          <%- include('partials/comment', { comment, comments, recipe }) %>
+        <% }) %>
+      <% } else { %>
+        <p class="comments-empty-message">No comments yet. Be the first to comment!</p>
+      <% } %>
+    </div>
   </section>
 </article>
 <%- include('partials/footer') %>

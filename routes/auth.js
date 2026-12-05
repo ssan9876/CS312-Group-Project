@@ -2,30 +2,20 @@ const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const queries = require('../db/queries');
 const { safeReturnTo } = require('../lib/auth');
+const { field } = require('../lib/recipe-form');
 
-// bcrypt cost: each step doubles the work. 12 takes a fraction of a second per
-// login, which is fine for people and slow for anyone guessing passwords.
 const HASH_ROUNDS = 12;
-// bcrypt ignores everything after 72 bytes, so longer passwords are rejected.
-const MAX_PASSWORD_BYTES = 72;
+const MAX_PASSWORD_BYTES = 72; // bcrypt ignores anything past 72 bytes
 const MIN_PASSWORD_LENGTH = 8;
 const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,30}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_NAME_LENGTH = 50;
 
-// Compared against when the username does not exist, so a wrong username takes
-// as long as a wrong password and the timing does not reveal which accounts exist.
+// Compared against for unknown usernames so timing does not reveal which accounts exist.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', HASH_ROUNDS);
 
-// A form field as a string. A repeated field (?a=1&a=2) arrives as an array; keep the first.
-function field(body, name) {
-  const value = Array.isArray(body[name]) ? body[name][0] : body[name];
-  return typeof value === 'string' ? value : '';
-}
-
-// Returns { values, errors }. `values` is what gets saved (and refills the form),
-// and `errors` is a list of messages for the form; empty means valid.
-function validateSignup(body) {
+// Returns { values, password, errors }. `values` refills the form and is what gets saved.
+function validateSignup(body = {}) {
   const values = {
     email: field(body, 'email').trim().toLowerCase(),
     username: field(body, 'username').trim(),
@@ -58,8 +48,7 @@ function validateSignup(body) {
   return { values, password, errors };
 }
 
-// Starts a fresh session for the user. Regenerating gives them a new session ID,
-// so an ID someone planted before login is useless afterwards.
+// Regenerates the session (prevents session fixation) and returns the redirect path.
 function logIn(req, user) {
   const returnTo = req.session.returnTo;
   return new Promise((resolve, reject) => {
@@ -71,9 +60,10 @@ function logIn(req, user) {
   });
 }
 
-// TODO(Dwayne, Phase 1): page layouts in views/login.ejs and views/signup.ejs.
+// ?returnTo= lets "Log in to ..." links come back to the same page.
 router.get('/login', (req, res) => {
   if (req.session.user) return res.redirect('/');
+  if (typeof req.query.returnTo === 'string') req.session.returnTo = safeReturnTo(req.query.returnTo);
   res.render('login', { title: 'Log in' });
 });
 
@@ -92,8 +82,7 @@ router.post('/signup', async (req, res) => {
     const passwordHash = await bcrypt.hash(password, HASH_ROUNDS);
     user = await queries.createUser({ ...values, passwordHash });
   } catch (error) {
-    // 23505 is PostgreSQL's code for breaking a UNIQUE rule.
-    if (error.code === '23505') {
+    if (error.code === '23505') { // unique violation
       const taken = error.constraint === 'users_email_key' ? 'An account with that email already exists.' : 'That username is taken.';
       return showForm([taken]);
     }
@@ -108,11 +97,9 @@ router.post('/login', async (req, res) => {
   const password = field(req.body, 'password');
 
   const user = username && password ? await queries.getUserForLogin(username) : null;
-  // Always run one compare, even for an unknown user (see DUMMY_HASH).
   const passwordMatches = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
 
   if (!user || !passwordMatches) {
-    // One message for both cases, so the form does not reveal which usernames exist.
     return res.status(401).render('login', {
       title: 'Log in',
       errors: ['Incorrect username or password.'],

@@ -1,11 +1,10 @@
--- TODO(Nick, Phase 1): starter draft of the schema. Change anything you need.
--- Run in pgAdmin 4: open the Query Tool on the recipes database, then run this file.
+-- Run with `npm run db:setup`, or in the pgAdmin Query Tool.
 
 CREATE TABLE users (
   id            integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   username      text NOT NULL UNIQUE,
-  email         text NOT NULL UNIQUE, -- Open question: the signup sketch has email, the proposal table does not.
-  password_hash text NOT NULL,        -- Store a hash only, never the password itself.
+  email         text NOT NULL UNIQUE,
+  password_hash text NOT NULL, -- bcrypt hash
   first_name    text NOT NULL,
   last_name     text NOT NULL,
   bio           text,
@@ -43,7 +42,6 @@ CREATE TABLE ratings (
 CREATE INDEX ratings_recipe_id_idx ON ratings (recipe_id);
 
 -- Replies are comments with parent_comment_id set.
--- Username and first and last name come from joining users, so they are not copied here.
 CREATE TABLE comments (
   id                integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   recipe_id         integer NOT NULL REFERENCES recipes (id) ON DELETE CASCADE,

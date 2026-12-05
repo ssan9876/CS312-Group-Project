@@ -17,6 +17,17 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: recipes
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/recipes
     steps:
       - uses: actions/checkout@v4
 
@@ -27,14 +38,16 @@ jobs:
 
       - run: npm ci
 
+      - run: npm run db:setup
+
       - name: Start the Express server
         run: |
           PORT=3000 node server.js &
-          curl -s --retry 15 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:3000/
+          curl -sf --retry 15 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:3000/
 
       - name: Crawl the site into static HTML
         run: |
-          # wget exits with 8 when it hits a 404; treat that as OK
+          # wget exits 8 on a 404; treat that as OK.
           wget --mirror --page-requisites --convert-links --adjust-extension \
                --restrict-file-names=windows --no-host-directories \
                --directory-prefix=_site http://localhost:3000/ || [ $? -eq 8 ]

@@ -1,7 +1,5 @@
-// Creates the tables (schema.sql) and loads the sample recipes (seed.sql) in the
-// database named by DATABASE_URL. Run it once on a new database:
-//   npm run db:setup
-// It does nothing if the tables already exist, so it is safe to run again.
+// `npm run db:setup`: runs schema.sql and seed.sql on DATABASE_URL.
+// Does nothing if the tables already exist.
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');

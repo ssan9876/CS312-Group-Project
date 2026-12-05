@@ -1,6 +1,4 @@
 <%- include('partials/header') %>
-<%# Recipe submission form. routes/recipes.js checks every field again on the server
-    and refills the form with `values` when something is wrong. %>
 <% const v = locals.values || {}; %>
 <% const picked = (name, value) => (v[name] === value ? 'selected' : ''); %>
 <form class="form-box recipe-form" action="/recipes" method="post" enctype="multipart/form-data">

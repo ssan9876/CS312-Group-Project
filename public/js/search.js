@@ -1,7 +1,5 @@
-// Autocomplete for the header search bar.
-// After 2+ characters, fetch /api/suggest?q=... and show the matches below the input.
-// Pick one with a click, or with the arrow keys and Enter; Escape closes the list.
-// Suggestions are added with textContent so recipe text can't inject HTML.
+// Header search autocomplete: fetches /api/suggest after 2+ characters.
+// Uses textContent so recipe text cannot inject HTML.
 (() => {
   const input = document.getElementById('search-input');
   const list = document.getElementById('search-suggestions');
@@ -65,7 +63,7 @@
       type.textContent = suggestion.type;
       item.append(text, type);
 
-      // mousedown would blur the input and close the list before the click lands.
+      // Keep focus so blur does not close the list before the click lands.
       item.addEventListener('mousedown', (event) => event.preventDefault());
       item.addEventListener('mouseenter', () => setActive(index));
       item.addEventListener('click', () => choose(index));
@@ -83,7 +81,7 @@
       const response = await fetch(`/api/suggest?q=${encodeURIComponent(term)}`, { signal: request.signal });
       if (!response.ok) return close();
       const items = await response.json();
-      // Ignore answers for text the user has already changed.
+      // Ignore stale responses.
       if (input.value.trim() !== term || document.activeElement !== input) return;
       render(Array.isArray(items) ? items : []);
     } catch (error) {

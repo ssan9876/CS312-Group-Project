@@ -12,7 +12,7 @@ const {
   field,
 } = require('../lib/recipe-form');
 
-// Shows the submission form, refilled with `values` and any `errors` after a failed submit.
+// Renders the submission form, refilled after a failed submit.
 function renderRecipeForm(res, { values = {}, errors = [] } = {}) {
   res.status(errors.length ? 400 : 200).render('recipe-form', {
     title: 'Submit a recipe',
@@ -23,7 +23,7 @@ function renderRecipeForm(res, { values = {}, errors = [] } = {}) {
   });
 }
 
-// Recipe submission form. Both routes must stay above /:id.
+// Must stay above /:id.
 router.get('/new', requireLogin, (req, res) => {
   renderRecipeForm(res);
 });
@@ -85,102 +85,47 @@ router.get('/:id', async (req, res, next) => {
   });
 });
 
-//The ratings section
+// Adds or updates the user's 1-5 star rating. Owners cannot rate their own recipe.
 router.post('/:id/ratings', requireLogin, async (req, res, next) => {
-  try {
-    // Making sure the user is real by id
-    if (!/^\d+$/.test(req.params.id)) return next();
+  if (!/^\d+$/.test(req.params.id)) return next();
+  const recipeId = Number(req.params.id);
+  const recipe = await queries.getRecipeById(recipeId);
+  if (!recipe) return next();
 
-    const recipeId = Number(req.params.id);
-
-    // Making sure that the recipe is real
-    const recipe = await queries.getRecipeById(recipeId);
-    if (!recipe) return next();
-
-    // Get the rating from the user
-    const stars = Number(req.body.stars);
-
-    // Allowing for only a 5 star review, no less and no more
-    if (!/^[1-5]$/.test(String(req.body.stars))) {
-      return res.redirect(`/recipes/${recipeId}`);
-    }
-
-    // checks if user recipe and if true, can't rate own recipe
-    if (Number(recipe.userID) === Number(req.session.user.id)) {
-      return res.redirect(`/recipes/${recipeId}`);
-    }
-
-    // Save the rating to sql
-    await queries.submitRating({
-      recipeId,
-      userId: req.session.user.id,
-      stars,
-    });
-
-    // Go back to the recipe page
-    res.redirect(`/recipes/${recipeId}#recipe-rating`);
-  } catch (error) {
-    next(error);
+  const starsText = field(req.body, 'stars');
+  if (/^[1-5]$/.test(starsText) && recipe.userID !== req.session.user.id) {
+    await queries.submitRating({ recipeId, userId: req.session.user.id, stars: Number(starsText) });
   }
+  res.redirect(`/recipes/${recipeId}#recipe-rating`);
 });
 
+const MAX_COMMENT_LENGTH = 1000;
 
-//The comments section and replies
+// A comment, or a reply when parentCommentId is set.
 router.post('/:id/comments', requireLogin, async (req, res, next) => {
-  try {
-    // Making sure that the recipe is valid
-    if (!/^\d+$/.test(req.params.id)) return next();
+  if (!/^\d+$/.test(req.params.id)) return next();
+  const recipeId = Number(req.params.id);
+  const recipe = await queries.getRecipeById(recipeId);
+  if (!recipe) return next();
 
-    const recipeId = Number(req.params.id);
-
-    // Making sure the recipe exists on the database
-    const recipe = await queries.getRecipeById(recipeId);
-    if (!recipe) return next();
-
-    // Get the comment and remove the whitespace if any
-    const body = typeof req.body.body === 'string'
-      ? req.body.body.trim()
-      : '';
-
-    // Limits the comment to make sure it's not empty and doesn't exceed maximum 1000
-    if (!body || body.length > 1000) {
-      return res.redirect(`/recipes/${recipeId}`);
-    }
-
-    //Differentating the comments and replys with empty parentcommendid and oen with a number for reply
-    let parentCommentId = null;
-
-    if (req.body.parentCommentId) {
-      if (!/^\d+$/.test(req.body.parentCommentId)) {
-        return res.redirect(`/recipes/${recipeId}`);
-      }
-
-      parentCommentId = Number(req.body.parentCommentId);
-    }
-
-    // Have the comment saved on the user logged in
-    const comment = await queries.createRecipeComment({
-      recipeId,
-      userId: req.session.user.id,
-      parentCommentId,
-      body,
-    });
-
-    // check if the comment exists for the reply to exists to
-    if (!comment) {
-      return res.redirect(`/recipes/${recipeId}`);
-    }
-
-    // This returns to the recipe and show comment
-    res.redirect(`/recipes/${recipeId}#comment-${comment.id}`);
-  } catch (error) {
-    next(error);
+  const back = `/recipes/${recipeId}#comments`;
+  const body = field(req.body, 'body').trim();
+  const parentText = field(req.body, 'parentCommentId');
+  if (!body || body.length > MAX_COMMENT_LENGTH || (parentText && !/^\d+$/.test(parentText))) {
+    return res.redirect(back);
   }
+
+  const comment = await queries.createRecipeComment({
+    recipeId,
+    userId: req.session.user.id,
+    parentCommentId: parentText ? Number(parentText) : null,
+    body,
+  });
+  res.redirect(comment ? `/recipes/${recipeId}#comment-${comment.id}` : back);
 });
 
-// Saved recipes. A recipe can be in several of the user's collections
-// ("Favorites", "Breakfast ideas", ...). The forms send `collection` (blank
-// means Favorites) and `returnTo`, the page to go back to afterwards.
+// Save to or remove from a collection. Forms send `collection` (blank means
+// Favorites) and `returnTo`.
 async function changeSaved(req, res, next, change) {
   try {
     if (!/^\d+$/.test(req.params.id)) return next();
