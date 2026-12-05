@@ -1,20 +1,13 @@
-// Every database call for the site lives here, so routes and pages never contain SQL.
-//
-// TODO(Nick): replace each function's sample data with SQL. Keep the returned
-// field names the same (or update the pages too) so nothing else has to change.
-//
-// Always pass user input as parameters ($1, $2), never by building SQL strings:
-//   const { rows } = await pool.query('SELECT * FROM recipes WHERE id = $1', [id]);
-//   return rows[0];
+// All database access. Pass user input as parameters ($1, $2), never by
+// building SQL strings.
 const pool = require('./pool');
-const sample = require('./sample-data');
-const { suggestFromRecipes, cookTimeRange, searchWords } = require('../lib/search-filters');
+const { cookTimeRange, searchWords } = require('../lib/search-filters');
 
-// Columns for a recipe card or recipe page, renamed to the camelCase fields the
-// pages use. Needs `recipes r`, `users u`, and the `rs` ratings join below.
-// AVG and COUNT come back from pg as strings, so they are cast to numbers.
+// Recipe columns in the camelCase the views use. Needs RECIPE_FROM.
+// AVG and COUNT are cast because pg returns them as strings.
 const RECIPE_COLUMNS = `
   r.id,
+  r.user_id AS "userID",
   u.username,
   r.title,
   r.cuisine,
@@ -38,9 +31,8 @@ const RECIPE_FROM = `
     GROUP BY recipe_id
   ) rs ON rs.recipe_id = r.id`;
 
-// The ORDER BY for each value in SORT_OPTIONS (config/options.js). Only these
-// fixed strings ever reach the SQL, never the raw ?sort= value. r.id breaks ties
-// so the order is the same on every page load.
+// ORDER BY for each SORT_OPTIONS value; the raw ?sort= never reaches SQL.
+// r.id breaks ties so the order is stable.
 const SORT_SQL = {
   newest: 'r.created_at DESC, r.id DESC',
   rating: '"averageRating" DESC, "reviewCount" DESC, r.id DESC',
@@ -48,31 +40,30 @@ const SORT_SQL = {
   title: 'r.title ASC, r.id ASC',
 };
 
-// Every text field a search word can match: the same fields recipeMatches() used.
+// The text a search word can match.
 const SEARCH_TEXT = `concat_ws(' ', r.title, r.cuisine, r.meal_type,
   array_to_string(r.dietary_tags, ' '), array_to_string(r.ingredients, ' '))`;
 
-// Escapes regex characters so a search for "1/2 cup (milk)" matches literally.
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// `filters` comes from parseSearchFilters() in lib/search-filters.js. Its keys
-// match the form fields in views/partials/filters.ejs: q, cuisine, dietary,
-// mealType, cookTime, difficulty, minRating. Every value is already checked
-// against config/options.js; empty string or null means "any".
-// `sort` comes from parseSort(); anything unknown sorts by newest.
+function escapeLike(text) {
+  return text.replace(/[\\%_]/g, '\\$&');
+}
+
+// `filters` and `sort` come from parseSearchFilters() and parseSort(), so every
+// value is already validated. Empty or null means "any".
 async function searchRecipes(filters = {}, sort = 'newest') {
   const conditions = [];
   const params = [];
-  // Adds a value to params and returns its placeholder, like $3.
+  // Adds a value and returns its placeholder, like $3.
   const param = (value) => {
     params.push(value);
     return `$${params.length}`;
   };
 
-  // Every search word has to start a word somewhere in the recipe, so "egg"
-  // matches "2 eggs" but not "veggie". (^|[^[:alnum:]]) marks a word start.
+  // Each word must start a word in the recipe: "egg" matches "eggs", not "veggie".
   searchWords(filters.q || '').forEach((word) => {
     conditions.push(`${SEARCH_TEXT} ~* ${param(`(^|[^[:alnum:]])${escapeRegex(word)}`)}`);
   });
@@ -82,7 +73,7 @@ async function searchRecipes(filters = {}, sort = 'newest') {
   if (filters.mealType) conditions.push(`r.meal_type = ${param(filters.mealType)}`);
   if (filters.difficulty) conditions.push(`r.difficulty = ${param(filters.difficulty)}`);
 
-  // min is inclusive and max is exclusive (see COOK_TIME_RANGES).
+  // min inclusive, max exclusive.
   const range = cookTimeRange(filters.cookTime);
   if (range) {
     conditions.push(`r.cook_time_minutes >= ${param(range.min)}`);
@@ -98,29 +89,117 @@ async function searchRecipes(filters = {}, sort = 'newest') {
   return rows;
 }
 
-// Returns up to 8 { text, type } objects, where type is 'Recipe' or 'Ingredient'.
-// public/js/search.js shows them in the header search dropdown.
-// Phase 1 searches the sample data; switch to SQL with the other queries.
+// Up to 8 { text, type: 'Recipe' } for the header search dropdown: titles of
+// recipes whose title or ingredients contain the typed text.
 async function getSuggestions(term) {
-  return suggestFromRecipes(sample.recipes, term);
+  const trimmed = term ? term.trim() : '';
+  if (!trimmed) return [];
+
+  const { rows } = await pool.query(
+    `SELECT DISTINCT r.title AS text, 'Recipe'::text AS type
+     FROM recipes r
+     WHERE r.title ILIKE $1
+        OR EXISTS (SELECT 1 FROM unnest(r.ingredients) AS ing WHERE ing ILIKE $1)
+     ORDER BY text
+     LIMIT 8`,
+    [`%${escapeLike(trimmed)}%`],
+  );
+  return rows;
 }
 
 async function getFeaturedRecipes() {
-  return sample.recipes.slice(0, 4);
+  const { rows } = await pool.query(
+    `SELECT ${RECIPE_COLUMNS}
+    ${RECIPE_FROM}
+    ORDER BY r.created_at DESC, r.id DESC
+    LIMIT 4`
+  );
+  return rows;
 }
 
 async function getRecipeById(id) {
-  return sample.recipes.find((recipe) => recipe.id === id);
+  const { rows } = await pool.query(
+    `SELECT ${RECIPE_COLUMNS}
+     ${RECIPE_FROM}
+     WHERE r.id = $1`,
+    [id],
+  );
+
+  return rows[0];
 }
 
+// Comments and replies on a recipe, oldest first.
 async function getRecipeComments(recipeId) {
-  return sample.comments.filter((comment) => comment.recipeId === recipeId);
+  const { rows } = await pool.query(
+    `SELECT
+       c.id,
+       c.recipe_id AS "recipeId",
+       c.parent_comment_id AS "parentCommentId",
+       c.body,
+       c.created_at AS "createdAt",
+       u.username,
+       u.first_name AS "firstName",
+       u.last_name AS "lastName"
+     FROM comments c
+     JOIN users u ON u.id = c.user_id
+     WHERE c.recipe_id = $1
+     ORDER BY c.created_at ASC, c.id ASC`,
+    [recipeId],
+  );
+
+  return rows;
+}
+
+// Adds the user's rating, or replaces their earlier one.
+async function submitRating({ recipeId, userId, stars }) {
+  const { rows } = await pool.query(
+    `INSERT INTO ratings (recipe_id, user_id, stars)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (user_id, recipe_id)
+     DO UPDATE SET
+       stars = EXCLUDED.stars,
+       created_at = now()
+     RETURNING stars`,
+    [recipeId, userId, stars],
+  );
+
+  return rows[0];
+}
+
+// The user's stars for this recipe, or null.
+async function getUserRecipeRating(recipeId, userId) {
+  const { rows } = await pool.query(
+    `SELECT stars
+     FROM ratings
+     WHERE recipe_id = $1 AND user_id = $2`,
+    [recipeId, userId],
+  );
+
+  return rows[0]?.stars ?? null;
+}
+
+// Returns { id }, or undefined when the parent comment is not on this recipe.
+async function createRecipeComment({ recipeId, userId, parentCommentId, body }) {
+  const { rows } = await pool.query(
+    `INSERT INTO comments (recipe_id, user_id, parent_comment_id, body)
+     SELECT $1, $2, $3, $4
+     WHERE $3::integer IS NULL
+        OR EXISTS (
+          SELECT 1
+          FROM comments
+          WHERE id = $3
+            AND recipe_id = $1
+        )
+     RETURNING id`,
+    [recipeId, userId, parentCommentId, body],
+  );
+
+  return rows[0];
 }
 
 // ---- Accounts (used by routes/auth.js) ----
 
-// Returns the new user's { id, username }. A duplicate username or email throws
-// a pg error with code '23505'; routes/auth.js turns that into a form message.
+// Returns { id, username }. A duplicate username or email throws pg error 23505.
 async function createUser({ username, email, passwordHash, firstName, lastName }) {
   const { rows } = await pool.query(
     `INSERT INTO users (username, email, password_hash, first_name, last_name)
@@ -131,7 +210,7 @@ async function createUser({ username, email, passwordHash, firstName, lastName }
   return rows[0];
 }
 
-// Only login uses this, because it is the one place that needs the hash.
+// The only query that returns the password hash.
 async function getUserForLogin(username) {
   const { rows } = await pool.query(
     'SELECT id, username, password_hash AS "passwordHash" FROM users WHERE username = $1',
@@ -160,10 +239,11 @@ async function getUserRecipes(username) {
   return rows;
 }
 
-// Comments and replies the user wrote, newest first, with the recipe they are on.
+// The user's comments and replies, newest first.
 async function getUserComments(username) {
   const { rows } = await pool.query(
     `SELECT c.id, c.recipe_id AS "recipeId", r.title AS "recipeTitle", u.username,
+            u.first_name AS "firstName", u.last_name AS "lastName",
             c.parent_comment_id AS "parentCommentId", c.body, c.created_at AS "createdAt"
      FROM comments c
      JOIN users u ON u.id = c.user_id
@@ -175,7 +255,7 @@ async function getUserComments(username) {
   return rows;
 }
 
-// Every rating on every recipe the user posted: { average, count }.
+// { average, count } over all ratings on the user's recipes.
 async function getUserRatingsReceived(username) {
   const { rows } = await pool.query(
     `SELECT COALESCE(AVG(rat.stars), 0)::float8 AS average, COUNT(rat.stars)::int AS count
@@ -188,8 +268,7 @@ async function getUserRatingsReceived(username) {
   return rows[0];
 }
 
-// The user's saved recipes grouped by collection name:
-// [{ name: 'Favorites', recipes: [recipe, ...] }, ...], collections in A-Z order.
+// Saved recipes grouped as [{ name, recipes }], collections A-Z.
 async function getUserCollections(username) {
   const { rows } = await pool.query(
     `SELECT s.collection_name AS "collectionName", ${RECIPE_COLUMNS}
@@ -209,12 +288,77 @@ async function getUserCollections(username) {
   return [...collections.values()];
 }
 
+// ---- Recipe submission (used by routes/recipes.js) ----
+
+// Values come from validateRecipe(). Returns { id }.
+async function createRecipe({
+  userId, title, ingredients, instructions, cuisine, mealType,
+  dietaryTags, cookTimeMinutes, difficulty, photoUrl,
+}) {
+  const { rows } = await pool.query(
+    `INSERT INTO recipes (user_id, title, ingredients, instructions, cuisine, meal_type,
+                          dietary_tags, cook_time_minutes, difficulty, photo_url)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     RETURNING id`,
+    [userId, title, ingredients, instructions, cuisine, mealType,
+      dietaryTags, cookTimeMinutes, difficulty, photoUrl],
+  );
+  return rows[0];
+}
+
+// ---- Saved recipes and collections ----
+
+// Saving twice to the same collection is a no-op.
+async function saveRecipe({ userId, recipeId, collectionName }) {
+  await pool.query(
+    `INSERT INTO saved_recipes (user_id, recipe_id, collection_name)
+     VALUES ($1, $2, $3)
+     ON CONFLICT DO NOTHING`,
+    [userId, recipeId, collectionName],
+  );
+}
+
+async function unsaveRecipe({ userId, recipeId, collectionName }) {
+  await pool.query(
+    `DELETE FROM saved_recipes
+     WHERE user_id = $1 AND recipe_id = $2 AND collection_name = $3`,
+    [userId, recipeId, collectionName],
+  );
+}
+
+// Collections this user saved this recipe to, A-Z.
+async function getRecipeSavedCollections(recipeId, userId) {
+  const { rows } = await pool.query(
+    `SELECT collection_name AS name
+     FROM saved_recipes
+     WHERE recipe_id = $1 AND user_id = $2
+     ORDER BY collection_name`,
+    [recipeId, userId],
+  );
+  return rows.map((row) => row.name);
+}
+
+// All of the user's collection names, A-Z.
+async function getUserCollectionNames(userId) {
+  const { rows } = await pool.query(
+    `SELECT DISTINCT collection_name AS name
+     FROM saved_recipes
+     WHERE user_id = $1
+     ORDER BY collection_name`,
+    [userId],
+  );
+  return rows.map((row) => row.name);
+}
+
 module.exports = {
   searchRecipes,
   getSuggestions,
   getFeaturedRecipes,
   getRecipeById,
   getRecipeComments,
+  createRecipeComment,
+  submitRating,
+  getUserRecipeRating,
   createUser,
   getUserForLogin,
   getUserByUsername,
@@ -222,4 +366,9 @@ module.exports = {
   getUserComments,
   getUserRatingsReceived,
   getUserCollections,
+  createRecipe,
+  saveRecipe,
+  unsaveRecipe,
+  getRecipeSavedCollections,
+  getUserCollectionNames,
 };

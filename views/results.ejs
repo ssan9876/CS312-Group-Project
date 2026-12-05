@@ -11,7 +11,7 @@
 </p>
 <div class="results-layout">
   <div class="results-main">
-    <%# Sorting keeps the search and every filter, which ride along as hidden fields. %>
+    <%# Hidden fields keep the search and filters when sorting. %>
     <form class="sort-form" action="/search" method="get">
       <% Object.entries(query).forEach(([name, value]) => { if (value) { %><input type="hidden" name="<%= name %>" value="<%= value %>"><% } }) %>
       <label>Sort by

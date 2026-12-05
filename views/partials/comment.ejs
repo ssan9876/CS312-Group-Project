@@ -1,0 +1,28 @@
+<%# One comment with its reply form and nested replies. Pass { comment, comments, recipe }. %>
+<% const replies = comments.filter((reply) => reply.parentCommentId === comment.id); %>
+<article id="comment-<%= comment.id %>" class="comment<%= comment.parentCommentId ? ' reply' : '' %>">
+  <div class="comment-header">
+    <a class="comment-username" href="/profile/<%= encodeURIComponent(comment.username) %>"><%= comment.username %></a>
+    <span class="comment-fullname"><%= comment.firstName %> <%= comment.lastName %></span>
+    <time class="comment-date" datetime="<%= comment.createdAt.toISOString() %>"><%= comment.createdAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) %></time>
+  </div>
+  <p class="comment-body"><%= comment.body %></p>
+
+  <% if (currentUser) { %>
+    <details class="comment-reply-details">
+      <summary class="reply-button">Reply</summary>
+      <form class="reply-form" action="/recipes/<%= recipe.id %>/comments" method="post">
+        <input type="hidden" name="parentCommentId" value="<%= comment.id %>">
+        <label for="reply-<%= comment.id %>">Reply to <%= comment.username %></label>
+        <textarea id="reply-<%= comment.id %>" name="body" rows="3" maxlength="1000" required placeholder="Write your reply..."></textarea>
+        <button class="comment-submit-button" type="submit">Post reply</button>
+      </form>
+    </details>
+  <% } %>
+
+  <% if (replies.length) { %>
+    <div class="comment-replies">
+      <% replies.forEach((reply) => { %><%- include('comment', { comment: reply, comments, recipe }) %><% }) %>
+    </div>
+  <% } %>
+</article>

@@ -1,4 +1,4 @@
-/* Starter styles. Phone and tablet layouts are at the bottom of the file. */
+/* Phone and tablet overrides are in the media queries further down. */
 * { box-sizing: border-box; }
 
 body {
@@ -23,7 +23,7 @@ a { color: #1f5f4a; }
 }
 
 .site-title { font-size: 1.25rem; font-weight: 700; text-decoration: none; }
-.site-nav { display: flex; gap: 12px; }
+.site-nav { display: flex; align-items: center; gap: 12px; }
 .search-form { position: relative; display: flex; gap: 8px; margin-left: auto; }
 .search-form input { width: 260px; max-width: 100%; padding: 6px 8px; }
 .search-suggestions { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; max-height: 320px; overflow-y: auto; margin: 4px 0 0; padding: 4px 0; list-style: none; background: #fff; border: 1px solid #ccc; border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12); }
@@ -47,7 +47,7 @@ a { color: #1f5f4a; }
 .recipe-meta dd { margin: 0; }
 .recipe-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
 
-/* Read-only stars: a gold row drawn over a grey row, cut to the average rating. */
+/* Gold stars over grey ones, clipped to the average. */
 .star-rating { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.9rem; }
 .stars { position: relative; display: inline-block; color: #ccc; line-height: 1; letter-spacing: 1px; white-space: nowrap; }
 .stars::before { content: "\2605\2605\2605\2605\2605"; }
@@ -62,7 +62,11 @@ a { color: #1f5f4a; }
 .no-results { padding: 32px; border: 1px dashed #bbb; border-radius: 8px; text-align: center; }
 .no-results h2 { margin-top: 0; }
 .filters { width: 220px; flex-shrink: 0; padding: 12px; border: 1px solid #ccc; }
-.filters h2 { margin-top: 0; }
+.filters h2 { display: inline; margin: 0; font-size: 1.5rem; }
+.filters summary { margin-bottom: 12px; list-style: none; }
+.filters summary::-webkit-details-marker { display: none; }
+/* Fold arrow; only shown on small screens. */
+.filters summary::after { content: ""; }
 .filter-actions { display: flex; align-items: center; gap: 12px; }
 .filters label, .form-box label { display: block; margin-bottom: 12px; }
 .filters select, .form-box input:not([type="checkbox"]), .form-box select, .form-box textarea { display: block; width: 100%; margin-top: 4px; padding: 6px; }
@@ -75,16 +79,27 @@ a { color: #1f5f4a; }
 
 .form-box { max-width: 480px; margin: 0 auto; padding: 24px; border: 1px solid #ccc; }
 .form-box fieldset { margin-bottom: 12px; }
+.form-box .checkbox-label { display: inline-flex; align-items: center; gap: 6px; margin: 0 16px 6px 0; }
+.field-hint { display: block; margin-top: 4px; color: #666; font-size: 0.85rem; }
+.form-errors { margin-bottom: 16px; padding: 8px 12px; border: 1px solid #b3261e; border-radius: 4px; background: #fdecea; color: #8c1d18; }
+.form-errors ul { margin: 0; padding-left: 20px; }
+
+.flash-message { margin: 0 0 16px; padding: 8px 12px; border-radius: 4px; background: #e6f0ec; color: #1f5f4a; }
+.nav-toggle { display: none; }
+
+.recipe-detail-photo { display: block; width: 100%; max-height: 420px; object-fit: cover; margin-bottom: 12px; border-radius: 8px; }
+.save-section { margin: 24px 0; padding: 12px 16px; border: 1px solid #ccc; border-radius: 8px; }
+.save-section h2 { margin-top: 0; font-size: 1.2rem; }
+.saved-in-list { margin: 0 0 12px; padding-left: 20px; }
+.saved-in-list li { margin-bottom: 4px; }
+.inline-form { display: inline; margin-left: 8px; }
+.save-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.save-form input { flex: 1 1 180px; padding: 6px; }
+.comment-fullname, .comment-date { color: #666; font-size: 0.85rem; }
 
 .instructions { white-space: pre-line; }
-.comment { padding: 8px 12px; margin-bottom: 8px; border: 1px solid #ccc; }
-.comment.reply { margin-left: 24px; }
 
-.profile-summary { display: flex; gap: 24px; margin-bottom: 24px; }
-.profile-photo { width: 160px; flex-shrink: 0; }
-.profile-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-
-/*The profile page section*/
+/* Profile page */
 .profile-page {
   width: 100%;
   max-width: 1100px;
@@ -92,7 +107,6 @@ a { color: #1f5f4a; }
   padding: 30px 24px 50px;
   flex: 1;
 }
-/*The profile summary*/
 .profile-page .profile-summary {
   display: flex;
   align-items: flex-start;
@@ -103,9 +117,7 @@ a { color: #1f5f4a; }
   border: 1px solid #ccc;
   border-radius: 8px;
 }
-/*The profile picture container*/
 .profile-picture-container { flex-shrink: 0; }
-/*The profile photo*/
 .profile-page .profile-photo {
   width: 180px;
   height: 180px;
@@ -118,40 +130,33 @@ a { color: #1f5f4a; }
   color: #666;
   text-align: center;
 }
-/*The user information such as username, fullname, rating, recipe, bi*/
 .profile-information { flex: 1; min-width: 0; }
 .profile-username { font-size: 28px; margin: 0 0 8px; }
 .profile-fullname { font-size: 16px; color: #666; margin: 0 0 15px; }
-.profile-rating { margin-bottom: 15px; font-size: 16px; }
-.rating-placeholder { margin-left: 8px; color: #888; }
+.profile-rating { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 15px; font-size: 16px; }
 .profile-recipe-count { margin-bottom: 18px; font-size: 15px; }
 .profile-bio { margin-top: 15px; }
 .profile-bio h2 { font-size: 20px; margin: 0 0 8px; }
 .profile-bio p { color: #555; line-height: 1.6; overflow-wrap: anywhere; }
 
-/*The columns for recip and reviews*/
 .profile-page .profile-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 30px;
   align-items: start;
 }
-/*The profile section for width*/
 .profile-recipes-section, .profile-reviews-section { min-width: 0; }
-/*The profile title*/
 .profile-section-title {
   font-size: 30px;
   padding-bottom: 12px;
   margin: 0 0 25px;
   border-bottom: 2px solid #ccc;
 }
-/*The list for both recipe and review*/
 .profile-recipe-list, .profile-review-list {
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
-/*The list for the recipe cards*/
 .profile-recipe-list .recipe-card {
   width: 100%;
   min-width: 0;
@@ -160,9 +165,7 @@ a { color: #1f5f4a; }
   border: 1px solid #ccc;
   border-radius: 8px;
 }
-/*The other details for the recipe cardes*/
 .profile-recipe-list .recipe-photo { width: 100%; height: 190px; background: #eee; border-radius: 5px; }
-.profile-recipe-list .recipe-photo img { width: 100%; height: 100%; object-fit: cover; }
 .profile-recipe-list .recipe-card h3 { font-size: 20px; margin: 15px 0 10px; }
 .profile-review-card {
   min-height: 190px;
@@ -183,18 +186,12 @@ a { color: #1f5f4a; }
   text-align: center;
 }
 
-
-/* Login state in the header, form errors, and sorting. */
-.site-nav { align-items: center; }
 .logout-form { display: inline; margin: 0; }
 .link-button { padding: 0; border: 0; background: none; color: #1f5f4a; font: inherit; text-decoration: underline; cursor: pointer; }
-.form-errors { margin-bottom: 16px; padding: 8px 12px; border: 1px solid #b3261e; border-radius: 4px; background: #fdecea; color: #8c1d18; }
-.form-errors ul { margin: 0; padding-left: 20px; }
 .sort-form { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 16px; }
 .sort-form select { margin-left: 4px; padding: 6px; }
 
-/* Collections on your own profile. */
-.profile-rating { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* Collections on your own profile */
 .profile-collections-section { margin-top: 40px; }
 .profile-collection { margin-bottom: 32px; }
 .profile-collection-name { margin: 0 0 12px; font-size: 20px; }
@@ -205,18 +202,22 @@ a { color: #1f5f4a; }
   .site-main { padding: 20px 16px; }
   .profile-page { padding: 20px 0 40px; }
 
-  /* Header: title and links on one row, the search bar on its own full-width row. */
+  /* Search bar gets its own full-width row. */
   .site-header { padding: 12px 16px; }
   .search-form { flex: 1 1 100%; margin-left: 0; }
   .search-form input { flex: 1; width: auto; min-width: 0; }
 
-  /* Filters move above the results and spread into a grid instead of a narrow column. */
+  /* Filters move above the results as a grid. */
   .results-layout { flex-direction: column; align-items: stretch; }
   .filters { order: -1; width: 100%; }
+  .filters summary { margin-bottom: 0; cursor: pointer; }
+  .filters[open] summary { margin-bottom: 12px; }
+  .filters summary::after { content: " \25BE"; font-size: 1.2rem; }
+  .filters[open] summary::after { content: " \25B4"; }
   .filters form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; }
   .filter-actions { grid-column: 1 / -1; }
 
-  /* Profile: recipes and reviews stack instead of sitting side by side. */
+  /* Profile columns stack. */
   .profile-page .profile-columns { grid-template-columns: minmax(0, 1fr); }
   .profile-recipe-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
   .profile-review-card { min-height: 0; }
@@ -230,8 +231,13 @@ a { color: #1f5f4a; }
   h1 { font-size: 1.6rem; }
 
   .site-header { gap: 10px; }
-  .site-title { flex: 1 1 100%; }
+  .site-title { flex: 1 1 auto; }
   .site-nav { flex-wrap: wrap; gap: 4px 16px; }
+  /* With JS, links fold behind the Menu button. */
+  .has-nav-toggle .nav-toggle { display: inline-block; min-height: 40px; padding: 6px 12px; }
+  .has-nav-toggle .site-nav { display: none; flex: 1 1 100%; flex-direction: column; gap: 0; }
+  .has-nav-toggle .site-nav.open { display: flex; }
+  .has-nav-toggle .site-nav a, .has-nav-toggle .site-nav .link-button { padding: 10px 0; border-top: 1px solid #eee; }
   /* Bigger tap targets. */
   .site-nav a, .link-button { display: inline-block; padding: 6px 0; }
   .search-form button, .filters button, .sort-form button, .form-box button { min-height: 40px; }
@@ -246,7 +252,7 @@ a { color: #1f5f4a; }
   .category { flex-basis: 100%; max-width: none; padding: 16px; }
 
   .form-box { padding: 16px; border: 0; }
-  /* 16px text stops iPhones from zooming into form fields. */
+  /* 16px stops iOS zooming into form fields. */
   input, select, textarea { font-size: 16px; }
 
   .profile-page .profile-summary { flex-direction: column; align-items: center; padding: 16px; margin-bottom: 24px; text-align: center; }
@@ -254,6 +260,220 @@ a { color: #1f5f4a; }
   .profile-rating { justify-content: center; }
   .profile-username { font-size: 24px; overflow-wrap: anywhere; }
   .profile-section-title { font-size: 22px; margin-bottom: 16px; }
+}
 
-  .comment.reply { margin-left: 12px; }
+/* Recipe card comments button */
+.recipe-card-comments {
+  margin-top: 12px;
+}
+
+.comments-button {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #1f5f4a;
+  border-radius: 5px;
+  background: #fff;
+  color: #1f5f4a;
+  text-align: center;
+  text-decoration: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.comments-button:hover {
+  background: #e6f0ec;
+}
+
+/* Comments */
+.comments-section {
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 2px solid #ccc;
+  scroll-margin-top: 20px;
+}
+
+.comments-title {
+  margin: 0 0 20px;
+  font-size: 26px;
+}
+
+.comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.comment-form,
+.reply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.comment-form {
+  margin-bottom: 30px;
+  padding: 20px;
+  background: #fafafa;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+.comment-form label,
+.reply-form label {
+  font-weight: 600;
+}
+
+.comment-form textarea,
+.reply-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #bbb;
+  border-radius: 5px;
+  font: inherit;
+  resize: vertical;
+}
+
+.comment-form textarea:focus,
+.reply-form textarea:focus {
+  outline: 2px solid #1f5f4a;
+  outline-offset: 2px;
+}
+
+.comment-submit-button {
+  align-self: flex-end;
+  padding: 10px 18px;
+  border: 1px solid #1f5f4a;
+  border-radius: 5px;
+  background: #1f5f4a;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.comment-submit-button:hover {
+  background: #174936;
+}
+
+.comment {
+  min-width: 0;
+  margin-bottom: 0;
+  padding: 18px;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+
+.comment-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.comment-username {
+  color: #1f5f4a;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.comment-username:hover {
+  text-decoration: underline;
+}
+
+.comment-body {
+  margin: 0 0 12px;
+  color: #333;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-reply-details {
+  margin-top: 10px;
+}
+
+.reply-button {
+  width: fit-content;
+  color: #1f5f4a;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reply-button:hover {
+  text-decoration: underline;
+}
+
+.reply-form {
+  margin-top: 12px;
+  padding: 15px;
+  background: #fafafa;
+  border: 1px solid #ddd;
+  border-radius: 5px;
+}
+
+.comment-replies {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  padding-left: 16px;
+  border-left: 2px solid #ccc;
+}
+
+.comment.reply {
+  margin-left: 0;
+  background: #f8f9f8;
+}
+.comments-empty-message,
+.comment-login-message {
+  padding: 20px;
+  margin-bottom: 20px;
+  border: 1px dashed #ccc;
+  border-radius: 8px;
+  color: #666;
+  text-align: center;
+}
+
+/* Rating */
+.recipe-rating {
+  margin: 25px 0;
+  padding: 20px;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+}
+.recipe-rating h2 {
+  margin-top: 0;
+}
+.rating-form fieldset {
+  border: none;
+  padding: 0;
+  margin-bottom: 15px;
+}
+
+.rating-form legend {
+  font-weight: bold;
+  margin-bottom: 10px;
+}
+.rating-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 15px;
+  cursor: pointer;
+}
+.rating-submit-button {
+  padding: 10px 18px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: bold;
+}
+.rating-submit-button:hover {
+  opacity: 0.85;
 }

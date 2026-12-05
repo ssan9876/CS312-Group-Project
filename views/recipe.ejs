@@ -1,28 +1,98 @@
 <%- include('partials/header') %>
+<% const loginHref = '/login?returnTo=' + encodeURIComponent(currentPath); %>
 <article class="recipe-detail">
   <h1><%= recipe.title %></h1>
+  <% if (recipe.photoUrl) { %>
+    <img class="recipe-detail-photo" src="<%= recipe.photoUrl %>" alt="Photo of <%= recipe.title %>">
+  <% } %>
   <p>By <a href="/profile/<%= encodeURIComponent(recipe.username) %>"><%= recipe.username %></a></p>
   <p><%= recipe.cuisine %> | <%= recipe.mealType %> | <%= recipe.cookTimeMinutes %> min | <%= recipe.difficulty %></p>
   <p>Tags: <%= recipe.dietaryTags.join(', ') || 'none' %></p>
 
-  <%# TODO(Dwayne, Phase 2): replace this with the 5-star rating feature. %>
-  <p>Rating: <%= recipe.reviewCount ? recipe.averageRating : 'none yet' %> (<%= recipe.reviewCount %> reviews)</p>
+  <section id="recipe-rating" class="recipe-rating" aria-labelledby="rating-title">
+    <h2 id="rating-title">Rating</h2>
+    <%- include('partials/star-rating', { average: recipe.averageRating, count: recipe.reviewCount }) %>
+    <% if (!currentUser) { %>
+      <p><a href="<%= loginHref %>">Log in</a> to rate this recipe.</p>
+    <% } else if (currentUser.id === recipe.userID) { %>
+      <p>You cannot rate your own recipe.</p>
+    <% } else { %>
+      <form class="rating-form" action="/recipes/<%= recipe.id %>/ratings" method="post">
+        <fieldset>
+          <legend><%= userRating ? 'Update your rating' : 'Rate this recipe' %></legend>
+          <% [1, 2, 3, 4, 5].forEach((stars) => { %>
+            <label class="rating-option">
+              <input type="radio" name="stars" value="<%= stars %>" <%= userRating === stars ? 'checked' : '' %> required>
+              <%= stars %> star<%= stars === 1 ? '' : 's' %>
+            </label>
+          <% }) %>
+        </fieldset>
+        <button type="submit" class="rating-submit-button">Submit rating</button>
+      </form>
+    <% } %>
+  </section>
+
+  <section class="save-section" aria-labelledby="save-title">
+    <h2 id="save-title">Save this recipe</h2>
+    <% if (currentUser) { %>
+      <% if (savedCollections.length) { %>
+        <p>Saved in:</p>
+        <ul class="saved-in-list">
+          <% savedCollections.forEach((name) => { %>
+            <li>
+              <a href="/profile/<%= encodeURIComponent(currentUser.username) %>#profile-collections-title"><%= name %></a>
+              <form class="inline-form" action="/recipes/<%= recipe.id %>/unsave" method="post">
+                <input type="hidden" name="collection" value="<%= name %>">
+                <input type="hidden" name="returnTo" value="<%= currentPath %>">
+                <button type="submit" class="link-button" aria-label="Remove from <%= name %>">Remove</button>
+              </form>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+      <form class="save-form" action="/recipes/<%= recipe.id %>/save" method="post">
+        <input type="hidden" name="returnTo" value="<%= currentPath %>">
+        <label for="save-collection">Collection</label>
+        <input id="save-collection" name="collection" list="collection-names" maxlength="50" placeholder="Favorites">
+        <datalist id="collection-names">
+          <% collectionNames.forEach((name) => { %><option value="<%= name %>"><% }) %>
+        </datalist>
+        <button type="submit">Save</button>
+      </form>
+    <% } else { %>
+      <p><a href="<%= loginHref %>">Log in</a> to save this recipe to a collection.</p>
+    <% } %>
+  </section>
 
   <h2>Ingredients</h2>
   <ul>
     <% recipe.ingredients.forEach((ingredient) => { %><li><%= ingredient %></li><% }) %>
   </ul>
-
   <h2>Instructions</h2>
   <p class="instructions"><%= recipe.instructions %></p>
 
-  <%# TODO(Dwayne, Phase 2): add the comment form and threaded replies. %>
-  <h2>Comments</h2>
-  <% comments.forEach((comment) => { %>
-    <div class="comment<%= comment.parentCommentId ? ' reply' : '' %>">
-      <strong><%= comment.username %></strong>
-      <p><%= comment.body %></p>
+  <section id="comments" class="comments-section" aria-labelledby="comments-title">
+    <h2 id="comments-title" class="comments-title">Comments (<%= comments.length %>)</h2>
+    <% if (currentUser) { %>
+      <form class="comment-form" action="/recipes/<%= recipe.id %>/comments" method="post">
+        <label for="comment-body">Leave a comment</label>
+        <textarea id="comment-body" name="body" rows="4" maxlength="1000" required
+          placeholder="Share your thoughts about this recipe..."></textarea>
+        <button class="comment-submit-button" type="submit">Post comment</button>
+      </form>
+    <% } else { %>
+      <p class="comment-login-message"><a href="<%= loginHref %>">Log in</a> to leave a comment or reply.</p>
+    <% } %>
+    <div class="comment-list">
+      <% const topLevel = comments.filter((comment) => comment.parentCommentId === null); %>
+      <% if (topLevel.length) { %>
+        <% topLevel.forEach((comment) => { %>
+          <%- include('partials/comment', { comment, comments, recipe }) %>
+        <% }) %>
+      <% } else { %>
+        <p class="comments-empty-message">No comments yet. Be the first to comment!</p>
+      <% } %>
     </div>
-  <% }) %>
+  </section>
 </article>
 <%- include('partials/footer') %>

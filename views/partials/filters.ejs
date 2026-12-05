@@ -1,13 +1,13 @@
-<%# Each select keeps its current value, so filters stack: picking a cook time keeps
-    the cuisine from a category link. `query` comes from parseSearchFilters(). %>
+<%# Selects keep their current values so filters stack. public/js/layout.js folds
+    the panel on small screens unless a filter is applied. %>
 <% const selected = (name, value) => (String(query[name] ?? '') === String(value) ? 'selected' : ''); %>
-<aside class="filters">
-  <h2>Filter</h2>
+<% const filtersApplied = ['cuisine', 'dietary', 'mealType', 'cookTime', 'difficulty', 'minRating'].some((name) => query[name]); %>
+<details class="filters" open data-collapse-on-small="<%= filtersApplied ? 'false' : 'true' %>">
+  <summary><h2>Filter</h2></summary>
   <form action="/search" method="get">
     <input type="hidden" name="q" value="<%= query.q || '' %>">
     <input type="hidden" name="sort" value="<%= locals.sort || '' %>">
 
-    <%# TODO(Dwayne, Phase 1): cuisine, dietary tag, and meal type filters. %>
     <label>Cuisine
       <select name="cuisine">
         <option value="">Any</option>
@@ -26,8 +26,6 @@
         <% options.MEAL_TYPES.forEach((value) => { %><option <%= selected('mealType', value) %>><%= value %></option><% }) %>
       </select>
     </label>
-
-    <%# Cook time, difficulty, and minimum rating (Seth). %>
     <label>Cook time
       <select name="cookTime">
         <option value="">Any</option>
@@ -53,4 +51,4 @@
       <a href="/search<%= query.q ? '?q=' + encodeURIComponent(query.q) : '' %>">Clear</a>
     </div>
   </form>
-</aside>
+</details>

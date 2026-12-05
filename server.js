@@ -10,8 +10,7 @@ const pool = require('./db/pool');
 const app = express();
 const isProduction = process.env.NODE_ENV === 'production';
 
-// Without SESSION_SECRET, a random secret still works, but everyone is logged
-// out each time the server restarts. Set it in .env (see .env.example).
+// A random fallback secret works locally but logs everyone out on restart.
 let sessionSecret = process.env.SESSION_SECRET;
 if (!sessionSecret) {
   if (isProduction) throw new Error('SESSION_SECRET must be set in production.');
@@ -26,26 +25,28 @@ app.set('views', path.join(__dirname, 'views'));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.urlencoded({ extended: false }));
 
-// Sessions are stored in the "session" table, which is created on first use, so
-// logins survive a server restart. Logging in sets req.session.user to
-// { id, username } (routes/auth.js); every page sees it as currentUser.
+// Sessions live in PostgreSQL. req.session.user is { id, username } when logged in.
 app.use(session({
   store: new PgSession({ pool, createTableIfMissing: true }),
   name: 'recipes.sid',
   secret: sessionSecret,
   resave: false,
-  saveUninitialized: false, // no cookie until someone logs in
+  saveUninitialized: false,
   cookie: {
-    httpOnly: true, // page scripts cannot read the cookie
-    sameSite: 'lax', // other sites cannot send forms with it
-    secure: isProduction, // HTTPS only when deployed
+    httpOnly: true,
+    sameSite: 'lax', // blocks cross-site form posts
+    secure: isProduction,
     maxAge: 7 * 24 * 60 * 60 * 1000, // one week
   },
 }));
 
 app.use((req, res, next) => {
   res.locals.currentUser = req.session.user || null;
-  res.locals.searchTerm = req.query.q || '';
+  res.locals.searchTerm = typeof req.query.q === 'string' ? req.query.q : '';
+  res.locals.currentPath = req.originalUrl; // forms use it as returnTo
+  // One-time message from the last form, e.g. "Saved to Favorites".
+  res.locals.flash = req.session.flash || null;
+  if (req.session.flash) delete req.session.flash;
   next();
 });
 
